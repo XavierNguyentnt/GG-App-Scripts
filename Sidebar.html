@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      font-family: system-ui, Arial, sans-serif;
+      padding: 10px;
+      background-color: #f9f9ff;
+    }
+
+    h3,
+    h4 {
+      color: #202124;
+      margin: 8px 0;
+    }
+
+    label {
+      font-weight: 500;
+      font-size: 13px;
+      color: #3c4043;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 4px 0 10px;
+      padding: 6px;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
+    button {
+      padding: 8px 16px;
+      border: 0;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 500;
+      margin-right: 6px;
+    }
+
+    button:hover {
+      opacity: 0.9;
+    }
+
+    .primary {
+      background-color: #1a73e8;
+      color: white;
+    }
+
+    .danger {
+      background-color: #d93025;
+      color: white;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .card {
+      border: 1px solid #ddd;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      background-color: white;
+    }
+
+    .muted {
+      color: #5f6368;
+      font-size: 12px;
+    }
+
+    .pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e8eaed;
+      margin-left: 6px;
+      font-size: 12px;
+    }
+
+    .flex {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h3>Bảng điều khiển v2</h3>
+  <div id="me" class="muted">Đang tải...</div>
+
+  <div class="card">
+    <div class="row">
+      <div><label>Mã Nhiệm vụ<input id="taskId" placeholder="(tự động)" disabled></label></div>
+      <div><label>Mã Hợp phần<select id="projectId" onchange="updateComponentInfo()"></select></label></div>
+    </div>
+
+    <label>Tên Hợp phần<input id="componentName" disabled></label>
+
+    <div class="row">
+      <div><label>Giai đoạn<select id="stage"></select></label></div>
+      <div>
+        <label>Phân loại công việc<select id="taskType"></select></label>
+      </div>
+    </div>
+
+    <label>Tiêu đề công việc<input id="title" placeholder="Nội dung chính của công việc"></label>
+    <label>Mô tả chi tiết<textarea id="desc" rows="3"></textarea></label>
+
+    <div class="row">
+      <div><label>Người thực hiện<select id="assignee" onchange="updateUserRole('assignee')"></select></label></div>
+      <div><label>Chức vụ<input id="assigneeRole" disabled></label></div>
+    </div>
+    <div class="row">
+      <div><label>Người giao việc<select id="reporter" onchange="updateUserRole('reporter')"></select></label></div>
+      <div><label>Chức vụ<input id="reporterRole" disabled></label></div>
+    </div>
+    <div class="row">
+      <div><label>Mức ưu tiên<select id="priority"></select></label></div>
+      <div><label>Trạng thái<select id="status"></select></label></div>
+    </div>
+    <div class="row">
+      <div><label>Ngày bắt đầu<input id="start" type="date"></label></div>
+      <div><label>Hạn chót<input id="due" type="date"></label></div>
+    </div>
+    <button onclick="save()" class="primary">Lưu / Cập nhật</button>
+    <button onclick="remove()" class="danger">Xóa</button>
+  </div>
+
+  <div class="flex">
+    <h4>Công việc của tôi</h4><span class="pill" id="count">0</span>
+  </div>
+  <div id="list"></div>
+
+  <script>
+    // const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzs2jhUIOmx9wFoIfr7BLYc6iCugkBmpIfybWJC-7E6t-lAqP8aaENkA41T5-yPJz24/exec';
+
+    let initialData = { projects: [], team: [] };
+
+    // Hàm helper để gọi Web App
+    // async function callServer(action, data) {
+    //   if (!WEB_APP_URL) {
+    //     throw new Error('URL Web App chưa được cung cấp trong file Sidebar.html');
+    //   }
+    //   const response = await fetch(WEB_APP_URL, {
+    //     method: 'POST',
+    //     redirect: 'follow',
+    //     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    //     body: JSON.stringify({ action: action, data: data })
+    //   });
+    //   const result = await response.json();
+    //   if (result.status === 'error') {
+    //     throw new Error(result.message);
+    //   }
+    //   return result.data;
+    // }
+
+    /**
+ * [HÀM MỚI] Giao tiếp với server bằng google.script.run.
+ * @param {string} action - Tên hành động cần thực hiện.
+ * @param {*} data - Dữ liệu gửi đi.
+ * @returns {Promise<any>} - Promise sẽ trả về dữ liệu khi thành công.
+ */
+    function callServer(action, data) {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(response => {
+            // Kiểm tra phản hồi từ server
+            if (response.status === 'success') {
+              resolve(response.data);
+            } else {
+              // Nếu server trả về lỗi, reject Promise
+              reject(new Error(response.message));
+            }
+          })
+          .withFailureHandler(error => {
+            // Xử lý các lỗi hệ thống (network, etc.)
+            reject(error);
+          })
+          .globalRouter({ action: action, data: data }); // Gọi hàm trung chuyển ở server
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      try {
+        const data = await callServer('getInitialData');
+        await setupInitialData(data);
+        await refreshTasks();
+      } catch (err) {
+        alert('Lỗi tải dữ liệu ban đầu: ' + err.message);
+      }
+    });
+
+    async function setupInitialData(data) {
+      // Kiểm tra dữ liệu đầy đủ hơn
+      if (!data || !data.projects || !data.team || !data.taskTypes) {
+        alert("Không thể tải đủ dữ liệu cấu hình từ server.");
+        return;
+      }
+      initialData = data;
+
+      // Điền dữ liệu cho Project (như cũ)
+      const componentSelect = document.getElementById('projectId');
+      componentSelect.innerHTML = '<option value="">Chọn hợp phần...</option>';
+      initialData.projects.forEach(p => {
+        const option = document.createElement('option');
+        option.value = p.ProjectID;
+        option.textContent = p.ProjectID + ' - ' + p.ComponentName;
+        componentSelect.appendChild(option);
+      });
+
+      // Điền dữ liệu cho Users (như cũ)
+      const assigneeSelect = document.getElementById('assignee');
+      const reporterSelect = document.getElementById('reporter');
+      const userHtml = '<option value="">Chọn thành viên...</option>' + initialData.team.map(u => `<option value="${u.Email}">${u.FullName}</option>`).join('');
+      assigneeSelect.innerHTML = userHtml;
+      reporterSelect.innerHTML = userHtml;
+
+      // [MỚI] Dùng hàm populateSelect để điền các lựa chọn động
+      populateSelect('taskType', initialData.taskTypes, 'Chọn phân loại...');
+      populateSelect('priority', initialData.priorities, 'Chọn mức ưu tiên...');
+      populateSelect('status', initialData.statuses, 'Chọn trạng thái...');
+
+      // Lấy thông tin user (như cũ)
+      const me = await callServer('whoAmI');
+      document.getElementById('me').innerText = `${me.email} • ${me.role.role}${me.role.component ? ` • ${me.role.component}` : ''}`;
+    }
+
+    async function refreshTasks() {
+      try {
+        const rows = await callServer('getVisibleTasks');
+        if (rows) {
+          const html = rows.map(r => row(r)).join('');
+          document.getElementById('list').innerHTML = html || '<div class="muted">Không có công việc nào.</div>';
+          document.getElementById('count').innerText = rows.length;
+        }
+      } catch (err) {
+        document.getElementById('list').innerHTML = `<div class="muted">Lỗi tải công việc: ${err.message}</div>`;
+      }
+    }
+
+    async function save() {
+      const t = {
+        TaskID: taskId.value || '',
+        ProjectID: projectId.value,
+        Stage: stage.value,
+        TaskType: taskType.value,
+        TaskTitle: title.value,
+        Description: desc.value,
+        AssigneeEmail: assignee.value,
+        ReporterEmail: reporter.value,
+        Priority: priority.value,
+        Status: status.value, // <-- DÒNG QUAN TRỌNG NHẤT, HÃY ĐẢM BẢO NÓ CÓ Ở ĐÂY
+        StartDate: start.value,
+        DueDate: due.value,
+        PercentDone: (status.value === 'Hoàn thành' ? '100' : '0'),
+      };
+
+      if (!t.ProjectID || !t.Stage || !t.TaskType || !t.AssigneeEmail || !t.ReporterEmail) {
+        return alert('Vui lòng điền đầy đủ các trường bắt buộc.');
+      }
+
+      try {
+        const res = await callServer('upsertTask', t);
+        alert('Đã lưu: ' + res.TaskID);
+        clearForm();
+        await refreshTasks();
+      } catch (err) {
+        alert('Lỗi: ' + err.message);
+      }
+    }
+
+    async function remove() {
+      if (!taskId.value) return alert('Chưa có TaskID để xóa.');
+      if (!confirm('Xóa task ' + taskId.value + '?')) return;
+      try {
+        const res = await callServer('deleteTask', { taskId: taskId.value });
+        alert(res.message || 'Đã xóa');
+        clearForm();
+        await refreshTasks();
+      } catch (err) {
+        alert('Lỗi: ' + err.message);
+      }
+    }
+
+    function updateComponentInfo() {
+      const selectedId = document.getElementById('projectId').value;
+      const component = initialData.projects.find(p => p.ProjectID === selectedId);
+      const stageSelect = document.getElementById('stage');
+
+      if (component) {
+        document.getElementById('componentName').value = component.ComponentName || '';
+        stageSelect.innerHTML = '<option value="">Chọn giai đoạn...</option>';
+        if (component.Stages && typeof component.Stages === 'string') {
+          const stages = component.Stages.split(',').map(s => s.trim());
+          stages.forEach(stageName => {
+            if (stageName) {
+              const option = document.createElement('option');
+              option.value = stageName;
+              option.textContent = stageName;
+              stageSelect.appendChild(option);
+            }
+          });
+        }
+      } else {
+        document.getElementById('componentName').value = '';
+        stageSelect.innerHTML = '';
+      }
+    }
+
+    function updateUserRole(type) {
+      const selectedEmail = document.getElementById(type).value;
+      const user = initialData.team.find(u => u.Email === selectedEmail);
+      const roleInput = document.getElementById(type + 'Role');
+      roleInput.value = user ? (user.Role || '') : '';
+    }
+
+    function fmt(t) { return t == null ? '' : t; }
+
+    function sanitizeHTML(str) {
+      const temp = document.createElement('div');
+      temp.textContent = str;
+      return temp.innerHTML;
+    }
+
+    /**
+ * [HÀM MỚI] Dùng để điền một mảng dữ liệu vào thẻ <select>
+ * @param {string} selectId - ID của thẻ select.
+ * @param {string[]} options - Mảng các lựa chọn (chuỗi).
+ * @param {string} prompt - Dòng chữ nhắc nhở ban đầu.
+ */
+    function populateSelect(selectId, options, prompt) {
+      const select = document.getElementById(selectId);
+      let html = prompt ? `<option value="">${prompt}</option>` : '';
+      if (options && options.length > 0) {
+        html += options.map(opt => `<option value="${opt}">${opt}</option>`).join('');
+      }
+      select.innerHTML = html;
+    }
+
+    function row(t) {
+      // Dữ liệu đã được làm sạch trước khi hiển thị
+      const cleanTitle = sanitizeHTML(fmt(t.TaskTitle));
+      const cleanId = sanitizeHTML(fmt(t.TaskID));
+      const cleanType = sanitizeHTML(fmt(t.TaskType));
+      const cleanStage = sanitizeHTML(fmt(t.Stage));
+      const cleanStatus = sanitizeHTML(fmt(t.Status));
+      const cleanPriority = sanitizeHTML(fmt(t.Priority));
+      const cleanDueDate = sanitizeHTML(fmt(t.DueDate));
+      const cleanAssignee = sanitizeHTML(fmt(t.AssigneeEmail));
+      const cleanReporter = sanitizeHTML(fmt(t.ReporterEmail));
+      const cleanProject = sanitizeHTML(fmt(t.ProjectID));
+      const cleanComponent = sanitizeHTML(fmt(t.Component));
+      return `<div class="card" onclick='fill(${JSON.stringify(t)})'>
+            <div class="flex"><b>${cleanTitle}</b><span class="muted">${cleanId}</span></div>
+            <div class="muted"><b>${cleanType}</b> • ${cleanStage}</div>
+            <div class="muted"><b>${cleanStatus}</b> • ${cleanPriority}</div>
+            <div class="muted"><b>${cleanDueDate}</b> • ${cleanAssignee}</div>
+            <div class="muted"><b>${cleanReporter}</b> • ${cleanProject}</div>
+            <div class="muted"><b>${cleanComponent}</b></div>
+        </div>`;
+    }
+
+    function fill(t) {
+      taskId.value = fmt(t.TaskID);
+      projectId.value = fmt(t.ProjectID);
+      updateComponentInfo();
+      setTimeout(() => { stage.value = fmt(t.Stage); }, 10);
+      taskType.value = fmt(t.TaskType);
+      title.value = fmt(t.TaskTitle);
+      desc.value = fmt(t.Description);
+      assignee.value = fmt(t.AssigneeEmail);
+      updateUserRole('assignee');
+      reporter.value = fmt(t.ReporterEmail);
+      updateUserRole('reporter');
+      priority.value = fmt(t.Priority);
+      status.value = fmt(t.Status);
+      start.value = (t.StartDate || '').slice(0, 10);
+      due.value = (t.DueDate || '').slice(0, 10);
+      window.scrollTo(0, 0);
+    }
+
+    function clearForm() {
+      document.querySelector('.card').querySelectorAll('input, select, textarea').forEach(el => {
+        if (!el.disabled) {
+          if (el.tagName === 'SELECT') {
+            el.selectedIndex = 0;
+          } else {
+            el.value = '';
+          }
+        }
+      });
+      document.getElementById('componentName').value = '';
+      document.getElementById('stage').innerHTML = '';
+    }
+  </script>
+</body>
+
+</html>

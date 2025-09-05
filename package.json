@@ -1,0 +1,23 @@
+{
+  "name": "gg-appscript-project",
+  "version": "1.0.0",
+  "description": "Google Apps Script Project quản lý công việc",
+  "main": "Code.gs",
+  "scripts": {
+    "login": "clasp login",
+    "clone": "clasp clone 15YvXZT7HWY2NoPiCD_xeOxJMRpbgpyAYU2BjMfsSAS2AAz9Jk_48iqWL",
+    "push": "clasp push",
+    "deploy": "clasp deploy --deploymentId AKfycbzs2jhUIOmx9wFoIfr7BLYc6iCugkBmpIfybWJC-7E6t-lAqP8aaENkA41T5-yPJz24 --description \"Auto deploy\"",
+    "deploy:new": "clasp deploy -d \"New Stable Version\"",
+    "gpush": "npm run push && npm run deploy"
+  },
+  "keywords": [
+    "google-apps-script",
+    "clasp",
+    "task-management"
+  ],
+  "author": "Bạn",
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}
